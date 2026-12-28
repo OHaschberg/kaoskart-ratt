@@ -30,10 +30,22 @@ const VAPEN={
   sack:{namn:'Sopsäck',ikon:'🗑️',chans:[5,.6],tips:'Släpps bakom dig'},
   burk:{namn:'Ölburk',ikon:'🍺',chans:[3,2],tips:'Flyger rakt fram och studsar'},
   skold:{namn:'Sköld',ikon:'🛡️',chans:[3,1],tips:'Skyddar mot en träff'},
-  mur:{namn:'Isvägg',ikon:'🧊',chans:[2.2,.8],tips:'Reser sig bakom dig'},
   elvanse:{namn:'Elvanse',ikon:'💊',chans:[1,3.5],tips:'Full fart en stund'},
   geting:{namn:'Geting',ikon:'🐝',chans:[0,3],tips:'Jagar den som ligger före dig'},
-  raket:{namn:'Raketstart',ikon:'🚀',chans:[0,1.7],tips:'Kör åt dig, och ingen kan stoppa dig'},
 };
-const VAPENTAL={elvanse:1.7,raket:3.6,burkFart:41,burkTid:4.5,getingFart:36,getingTid:9,murTid:9,murBredd:3.2,skoldTid:12,rulla:1.1};
-if(typeof module!=='undefined')module.exports={REGLER,KOR,FORARE,VAPEN,VAPENTAL};
+/* Varje förares egen specialare. ladda = sekunder tills den är klar (går fortare ju längre bak man ligger), tid = hur länge den varar,
+   fart = toppfart under tiden, langst = hur många meter bort den når */
+const SPECIAL={
+  kevin:{namn:'Karaoke',ikon:'🎤',ladda:20,tid:3,fart:1.27,tips:'Sjung och få fart'},
+  cassie:{namn:'Jättesprång',ikon:'🦘',ladda:17,tid:2,fart:1.46,hopp:11,tips:'Flyg över fältet'},
+  bulten:{namn:'Ölklunk',ikon:'🍺',ladda:19,tid:3.2,fart:1.42,klunk:1.1,tips:'Saktar in, sedan full fart'},
+  jimmy:{namn:'Bakspark',ikon:'🦵',ladda:23,tid:.9,langst:9,tips:'Sparkar till den som är närmast'},
+  ollken:{namn:'Nitro',ikon:'💨',ladda:33,tid:1.9,fart:1.32,rok:1,rokTid:2.8,rokBroms:.62,tips:'Fart, och rök som bromsar dem bakom'},
+  ballzac:{namn:'Full sol',ikon:'☀️',ladda:23,tid:2.6,fart:1.33,tips:'Solpanelerna glöder'},
+  snobben:{namn:'Lila greppet',ikon:'🟣',ladda:18,tid:2.2,fart:1.27,langst:45,broms:.4,tips:'Låser fast den framför'},
+  andersson:{namn:'Raketstart',ikon:'🚀',ladda:33,tid:1.45,tips:'Kör åt dig, och ingen kan stoppa dig'},
+  ol:{namn:'Snålskjuts',ikon:'🎸',ladda:24,tid:3.4,langst:40,broms:.95,tips:'Åk med den framför'},
+  tim:{namn:'Isväggen',ikon:'🧊',ladda:21,tid:1.7,fart:1.27,langst:60,tips:'En vägg framför någon'},
+};
+const VAPENTAL={elvanse:1.7,burkFart:41,burkTid:4.5,getingFart:36,getingTid:9,murTid:9,murBredd:3.2,skoldTid:12,rulla:1.1};
+if(typeof module!=='undefined')module.exports={REGLER,KOR,FORARE,VAPEN,SPECIAL,VAPENTAL};
