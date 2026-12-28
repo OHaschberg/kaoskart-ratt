@@ -1,0 +1,64 @@
+"use strict";
+/* Mobilen: går med i rummet, läser hur telefonen lutar och skickar ratt och knappar 40 gånger i sekunden. */
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),spar=(k,v)=>{try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v)}catch(e){return null}};
+const M={id:spar('kartid')||nyttId(),kod:'',namn:'',nat:null,pc:null,dc:null,lage:null,n:0,skott:0,styr:0,gyro:false,noll:0,knapp:{gas:false,sladd:false},sistLage:0,ms:null,skickat:new Map(),prov:false,small:0};spar('kartid',M.id);
+const fel=t=>{$('#fel').hidden=!t;$('#fel').textContent=t||''};
+$('#kod').value=rensaKod(location.hash.slice(1).split('.')[0]);try{$('#namn').value=localStorage.getItem('kartnamn')||'';$('#auto').checked=localStorage.getItem('kartauto')==='1'}catch(e){}
+
+/* ---------- Lutning ----------
+   Vi räknar ut åt vilket håll "uppåt" pekar i telefonens egen yta. Det fungerar likadant på iPhone och Android, och oavsett om skärmen är låst. */
+let rav=0,sida=1;
+function luta(e){if(e.beta===null||e.gamma===null||e.beta===undefined)return;const b=e.beta*Math.PI/180,g=e.gamma*Math.PI/180,x=-Math.cos(b)*Math.sin(g),y=Math.sin(b);if(!M.gyro){M.gyro=true;$('#visare').classList.remove('dra')}
+  if(Math.hypot(x,y)<.22)return; // ligger platt: behåll senaste värdet
+  const v=Math.atan2(x,y)*180/Math.PI,s=v>=0?1:-1;if(Math.abs(Math.abs(v)-90)<60)sida=s;let d=sida*90-v;while(d>180)d-=360;while(d<-180)d+=360;rav=d;
+  const a=d-M.noll,m=Math.max(0,Math.abs(a)-2)/36;M.styr=Math.sign(a)*Math.min(1,Math.pow(m,1.15));vridYta()}
+function vridYta(){const st=innerHeight>innerWidth;$('#ratt').classList.toggle('vrid',st);$('#ratt').classList.toggle('mot',st&&sida<0)}
+addEventListener('resize',vridYta);
+async function fragaGyro(){const D=window.DeviceOrientationEvent;if(!D||!isSecureContext)return;try{if(typeof D.requestPermission==='function'&&await D.requestPermission()!=='granted')return}catch(e){return}addEventListener('deviceorientation',luta)}
+// Utan lutning: dra med tummen i stället
+{const v=$('#visare');let id=null;const f=e=>{if(M.gyro)return;const r=v.getBoundingClientRect(),st=$('#ratt').classList.contains('vrid'),mot=$('#ratt').classList.contains('mot'),u=st?(mot?1-(e.clientY-r.top)/r.height:(e.clientY-r.top)/r.height):(e.clientX-r.left)/r.width;M.styr=Math.max(-1,Math.min(1,(u-.5)*2.5))};
+  v.onpointerdown=e=>{id=e.pointerId;v.setPointerCapture(id);f(e)};v.onpointermove=e=>{if(e.pointerId===id)f(e)};v.onpointerup=v.onpointercancel=e=>{if(e.pointerId===id){id=null;if(!M.gyro)M.styr=0}}}
+
+/* ---------- Knappar ---------- */
+const surr=m=>{try{navigator.vibrate&&navigator.vibrate(m)}catch(e){}};
+for(const n of['gas','sladd','vapen']){const k=$('#'+n),ner=e=>{e.preventDefault();try{k.setPointerCapture(e.pointerId)}catch(_){}k.classList.add('ner');if(n==='vapen'){M.skott++;surr(18)}else M.knapp[n]=true;skickaStyr()},upp=()=>{k.classList.remove('ner');if(n!=='vapen')M.knapp[n]=false;skickaStyr()};k.addEventListener('pointerdown',ner);for(const h of['pointerup','pointercancel','lostpointercapture'])k.addEventListener(h,upp)}
+$('#ratt').addEventListener('contextmenu',e=>e.preventDefault());$('#noll').onclick=()=>{M.noll=Math.max(-40,Math.min(40,rav));surr(15)};
+
+/* ---------- Anslutning ---------- */
+const till=m=>M.nat&&M.nat.skicka(amneVard(M.kod),{id:M.id,...m});
+$('#in').onsubmit=e=>{e.preventDefault();const kod=rensaKod($('#kod').value),namn=$('#namn').value.trim();if(kod.length!==4)return fel('Koden är fyra bokstäver.');if(!namn)return;try{localStorage.setItem('kartnamn',namn)}catch(_){}M.kod=kod;M.namn=namn;fragaGyro();$('#ga').disabled=true;$('#ga').textContent='Ansluter …';fel('');
+  if(!M.nat)M.nat=new Nat(()=>{});M.nat.lyssna(amneTill(kod,M.id),tog);const t0=Date.now();clearInterval(M.med);const f=()=>{if(M.lage)return clearInterval(M.med);till({t:'med',namn});if(Date.now()-t0>9000)fel(M.nat.uppe?'Hittar inget spel med den koden. Kontrollera koden på storskärmen.':'Får ingen kontakt. Kontrollera nätet.')};f();M.med=setInterval(f,900)};
+// Meddelanden kan komma via en öppen server. Släpp bara igenom kända värden, så att ingen kan smyga in något på sidan.
+const heltal=(v,max)=>Math.max(0,Math.min(max,Math.floor(Number(v))||0)),finns=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+const tvatta=m=>({t:'lage',nr:heltal(m.nr,3),forare:FORARE.some(f=>f.id===m.forare)?m.forare:'',upptagna:Array.isArray(m.upptagna)?m.upptagna.filter(u=>FORARE.some(f=>f.id===u)):[],
+  fas:['lobby','vanta','nedrakning','lopp','klar','resultat'].includes(m.fas)?m.fas:'lobby',plats:heltal(m.plats,99),varv:heltal(m.varv,99),varvTot:heltal(m.varvTot,99),vapen:finns(VAPEN,m.vapen)?m.vapen:null,rullar:!!m.rullar,small:heltal(m.small,1e6),turbo:heltal(m.turbo,2),tid:/^\d{1,3}:\d\d\.\d$/.test(m.tid)?m.tid:''});
+function tog(m){
+  if(m.t==='fullt'){clearInterval(M.med);$('#ga').disabled=false;$('#ga').textContent='Gå med';return fel('Det är redan fyra som kör. Vänta till nästa lopp.')}
+  if(m.t==='okand'){if(M.lage){M.lage=null;$('#in').requestSubmit()}return}
+  if(m.t==='svar'&&M.pc&&m.o===M.o&&M.pc.signalingState==='have-local-offer'){M.pc.setRemoteDescription({type:'answer',sdp:m.sdp}).catch(()=>{});return}
+  if(m.t!=='lage')return;if(m.e!==undefined&&M.skickat.has(m.e)){const d=performance.now()-M.skickat.get(m.e);M.ms=M.ms===null?d:M.ms*.9+d*.1;for(const n of M.skickat.keys())if(n<=m.e)M.skickat.delete(n)}
+  const forsta=!M.lage;M.lage=tvatta(m);M.sistLage=performance.now();if(forsta){$('#ga').disabled=false;$('#ga').textContent='Gå med';koppla()}visa()}
+async function koppla(){if(!window.RTCPeerConnection)return;try{if(M.pc)M.pc.close();const pc=M.pc=new RTCPeerConnection(ISAR),o=M.o=nyttId(),c=pc.createDataChannel('styr',{ordered:false,maxRetransmits:0});
+    c.onopen=()=>{M.dc=c;visaLank()};c.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}if(m&&m.t==='lage')tog(m)};c.onclose=()=>{if(M.dc===c){M.dc=null;M.ms=null;visaLank()}};
+    pc.onconnectionstatechange=()=>{if(M.pc===pc&&['failed','disconnected'].includes(pc.connectionState)){if(M.dc===c)M.dc=null;clearTimeout(M.om);M.om=setTimeout(()=>{if(M.pc===pc&&pc.connectionState!=='connected')koppla()},1500)}};
+    await pc.setLocalDescription(await pc.createOffer());await samlat(pc);till({t:'erbjud',o,sdp:pc.localDescription.sdp})}catch(e){}}
+let mqT=0,sistaStyr='';
+function skickaStyr(){if(!M.lage)return;const gas=M.knapp.gas||($('#auto').checked&&!(M.knapp.sladd&&Math.abs(M.styr)<.22)),d=`${++M.n},${Math.round(M.styr*100)},${(gas?1:0)|(M.knapp.sladd?2:0)},${M.skott}`,nu=performance.now();
+  if(M.dc&&M.dc.readyState==='open'){M.skickat.set(M.n,nu);if(M.skickat.size>200)M.skickat.delete(M.skickat.keys().next().value);try{M.dc.send(d)}catch(e){}if(nu-mqT>3000){mqT=nu;till({t:'styr',d})}}
+  else{const u=d.slice(d.indexOf(','));if(nu-mqT>(u!==sistaStyr?55:400)){mqT=nu;sistaStyr=u;till({t:'styr',d})}}}
+setInterval(()=>{skickaStyr();$('#visare i').style.left=50+M.styr*40+'%'},25);
+setInterval(()=>{visaLank();if(M.lage&&performance.now()-M.sistLage>5000)till({t:'med',namn:M.namn})},1000);
+function visaLank(){$('#lank').textContent=M.dc?`Direkt${M.ms!==null?' · '+Math.round(M.ms)+' ms':''}`:'Via server'}
+
+/* ---------- Det som visas ---------- */
+let minne={};const satt=(n,el,h)=>{if(minne[n]!==h){minne[n]=h;$(el).innerHTML=h}};
+function visa(){const L=M.lage,kor=L.fas!=='lobby'&&L.fas!=='vanta'||M.prov;$('#in').hidden=true;$('#lobby').hidden=kor;$('#ratt').hidden=!kor;document.documentElement.style.setProperty('--f',['#d8452f','#2f7fe0','#e0a521','#2aa866'][L.nr]);
+  if(kor&&!M.varKor){M.varKor=true;vridYta();skarm()}if(!kor)M.varKor=false;if(L.fas!=='lobby')M.prov=false;
+  if(!kor){satt('forare','#forare',FORARE.map(f=>`<button style="--c:${f.farg}" data-f="${f.id}" aria-pressed="${f.id===L.forare}" ${L.upptagna.includes(f.id)?'disabled':''}>${esc(f.namn)}<small>${L.upptagna.includes(f.id)?'Upptagen':[f.fart>1.01?'snabb':'',f.drag>1.05?'rivig start':'',f.sving>1.02?'svänger lätt':'',f.vikt>1.12?'tung':''].filter(Boolean).slice(0,2).join(', ')||'jämn'}</small></button>`).join(''));$('#borja').disabled=L.fas==='vanta';$('#borja').textContent=L.fas==='vanta'?'Lopp pågår':'Starta loppet';return}
+  satt('plats','#plats',L.plats?`${L.plats}<small>${L.plats<3?':a':':e'}</small>`:'');satt('varv','#varv',L.varvTot?`Varv ${L.varv} av ${L.varvTot}`:'Prova att vrida');const v=L.vapen&&VAPEN[L.vapen];satt('vi','#vIkon',v?v.ikon:L.rullar?'?':'–');satt('vn','#vNamn',v?`${v.namn}: ${v.tips.toLowerCase()}`:L.rullar?'Lottar …':'Inget vapen');$('#vapen').classList.toggle('har',!!v);$('#sladd').dataset.turbo=L.turbo||0;
+  if(L.small>M.small)surr([60,30,90]);M.small=L.small||0;const s=L.fas==='klar'?`${L.plats}${L.plats<3?':a':':e'} plats<small>${L.tid}. Väntar på de andra.</small>`:L.fas==='resultat'?`${L.plats}${L.plats<3?':a':':e'} plats<small>${L.tid}</small><button class="go" id="igen">Kör igen</button>`:M.prov?`<small style="align-self:end">Vrid telefonen och se att pricken följer med.</small><button class="go" id="provklar">Klar</button>`:'';
+  if(minne.sk!==s){minne.sk=s;$('#skylt').innerHTML=s;$('#skylt').hidden=!s;$('#skylt').style.cssText=M.prov?'background:none;pointer-events:none;align-content:start;padding-top:8px':'';const i=$('#igen'),p=$('#provklar');if(i)i.onclick=()=>till({t:'borja'});if(p)p.onclick=()=>{M.prov=false;visa()}}}
+function skarm(){try{const d=document.documentElement;if(d.requestFullscreen&&/Android/.test(navigator.userAgent))d.requestFullscreen().then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})).catch(()=>{})}catch(e){}try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}}
+$('#forare').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled)till({t:'valj',forare:b.dataset.f})};$('#prova').onclick=()=>{fragaGyro();M.prov=true;visa()};$('#borja').onclick=()=>till({t:'borja'});$('#auto').onchange=e=>{try{localStorage.setItem('kartauto',e.target.checked?'1':'0')}catch(_){}};
+$('#ut').onclick=()=>{till({t:'ut'});setTimeout(()=>location.reload(),150)};document.addEventListener('visibilitychange',()=>{if(!document.hidden&&M.lage){if(!M.dc)koppla();skarm()}else{M.knapp.gas=M.knapp.sladd=false;skickaStyr()}});
+$('#visare').classList.add('dra');if(!isSecureContext)fel('Sidan är inte krypterad (https), så mobilen får inte läsa lutningen. Du kan styra med tummen i stället.');
