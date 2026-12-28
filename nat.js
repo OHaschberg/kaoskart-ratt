@@ -10,11 +10,15 @@ const rensaKod=s=>String(s||'').toUpperCase().split('').filter(c=>KODTECKEN.incl
 class Nat{
   constructor(onStatus){this.onStatus=onStatus||(()=>{});this.lyssnar=new Map();
     this.klienter=SERVRAR.map(url=>{const k=mqtt.connect(url,{clientId:'kart_'+nyttId(),reconnectPeriod:1500,connectTimeout:8000,keepalive:20,clean:true});
+      // EMQX släpper bara igenom ungefär tio meddelanden i sekunden och tappar resten. Där skickas styrningen glesare.
+      k.takt=url.includes('emqx')?125:20;k.styrT=0;k.styrU='';
       k.on('connect',()=>{for(const a of this.lyssnar.keys())k.subscribe(a);this.onStatus(this.uppe)});k.on('close',()=>this.onStatus(this.uppe));k.on('error',()=>{});
       k.on('message',(amne,data)=>{const f=this.lyssnar.get(amne);if(!f||data.length>20000)return;let m;try{m=JSON.parse(data.toString())}catch(e){return}if(m&&typeof m==='object')f(m)});return k});
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)this.klienter.forEach(k=>{if(!k.connected)k.reconnect()})})}
   get uppe(){return this.klienter.some(k=>k.connected)}
   lyssna(amne,f){this.lyssnar.set(amne,f);this.klienter.forEach(k=>{if(k.connected)k.subscribe(amne)})}
+  // Styrning via server: varje server får sin egen takt. Ligger det redan osänt i kön hoppar vi över, så att gammal styrning aldrig hinner samlas på hög.
+  styr(amne,m,u){const nu=performance.now(),s=JSON.stringify(m);for(const k of this.klienter){if(!k.connected||nu-k.styrT<(u!==k.styrU?k.takt:400))continue;const w=k.stream&&k.stream.socket;if(w&&w.bufferedAmount>300)continue;k.styrT=nu;k.styrU=u;k.publish(amne,s)}}
   skicka(amne,m){const s=JSON.stringify(m);this.klienter.forEach(k=>{if(k.connected)k.publish(amne,s)})}
 }
 const amneVard=kod=>`kaoskart/1/${kod}/vard`,amneTill=(kod,id)=>`kaoskart/1/${kod}/till/${id}`;

@@ -9,22 +9,35 @@ const KOR={
   gras:.56,                                // toppfart på gräs, andel
   sladdMin:11,sladdSving:1.34,             // lägsta fart för sladd, och hur mycket tvärare man svänger i den
   laddning:[.85,1.9],laddBoost:[.7,1.45],  // sekunder sladd för liten och stor turbo, och hur länge turbon varar
-  boost:1.36,boostKraft:42,                // turbons toppfart och kraft
+  boost:1.36,boostKraft:60,                // turbons toppfart och kraft
+  turboKnuff:5,                            // m/s som karten får direkt när turbon slår till
+  // Greppet: hur fort farten i sidled dör ut, per sekund. Lägre glider mer.
+  grepp:13,greppSladd:2.6,greppLuft:.4,greppSkarm:4,greppSnurr:3,greppKrock:4,
+  sladdUt:.12,svangFart:.85,               // extra glid utåt i sladden, och hur mycket av farten man har kvar när greppet tar
+  backe:.35,backeTopp:.55,                 // hur mycket backar drar och bromsar, och hur mycket de ändrar toppfarten
+  // Krockar: studs mot karts och väggar, knuff i sidled, fartförlust längs väggen, och sekunder mellan två smällar som hörs
+  studs:.55,knuffMax:6,vaggStuds:.35,vaggBroms:.12,krockPaus:.3,
   tyngd:24,snurr:1.15,skydd:1.8,           // tyngdkraft, hur länge man snurrar, och hur länge man är skyddad efteråt
 };
-/* fart, drag (acceleration), sving: 1 = normalt. vikt avgör vem som knuffar vem. */
+/* fart, drag (acceleration), sving: 1 = normalt. vikt avgör vem som knuffar vem. kropp = krockradien i meter.
+   Hoppet från bron: svav = hur mycket tyngdkraft som är kvar i glidet (lägre svävar längre), studs = sekunder turbo när man landar. Lätta svävar långt, tunga får fart. */
 const FORARE=[
-  {id:'kevin',namn:'Kevin',farg:'#d8452f',fart:1,drag:1,sving:1,vikt:1},
-  {id:'cassie',namn:'Cassie & Diddy',farg:'#2257c4',fart:.985,drag:1.12,sving:1.04,vikt:.82},
-  {id:'bulten',namn:'BULTEN',farg:'#27a05a',fart:1.02,drag:.9,sving:.96,vikt:1.25},
-  {id:'jimmy',namn:'Jimmy',farg:'#ef7b23',fart:1.01,drag:.96,sving:.99,vikt:1.1},
-  {id:'ollken',namn:'Ollken',farg:'#16938f',fart:1.015,drag:.94,sving:.98,vikt:1.08},
-  {id:'ballzac',namn:'Ballzac',farg:'#c23a84',fart:1,drag:1.02,sving:1,vikt:1},
-  {id:'snobben',namn:'Snobben',farg:'#c9a91f',fart:.985,drag:1.1,sving:1.05,vikt:.85},
-  {id:'andersson',namn:'Andersson',farg:'#5b6470',fart:1.02,drag:.92,sving:.97,vikt:1.15},
-  {id:'ol',namn:'OL',farg:'#e58fb4',fart:.99,drag:1.06,sving:1.04,vikt:.9},
-  {id:'tim',namn:'Tim',farg:'#7a4a24',fart:1.005,drag:1,sving:1,vikt:1.02},
+  {id:'kevin',namn:'Kevin',farg:'#d8452f',fart:1,drag:1,sving:1,vikt:1,kropp:0.98,svav:0.68,studs:0.35},
+  {id:'cassie',namn:'Cassie & Diddy',farg:'#2257c4',fart:.985,drag:1.12,sving:1.04,vikt:.82,kropp:0.95,svav:0.5,studs:.35},
+  {id:'bulten',namn:'BULTEN',farg:'#27a05a',fart:1.02,drag:.9,sving:.96,vikt:1.25,kropp:0.88,svav:0.9,studs:0.9},
+  {id:'jimmy',namn:'Jimmy',farg:'#ef7b23',fart:1.01,drag:.96,sving:.99,vikt:1.1,kropp:0.92,svav:0.74,studs:0.5},
+  {id:'ollken',namn:'Ollken',farg:'#16938f',fart:1.015,drag:.94,sving:.98,vikt:1.08,kropp:1.02,svav:0.78,studs:0.6},
+  {id:'ballzac',namn:'Ballzac',farg:'#c23a84',fart:1,drag:1.02,sving:1,vikt:1,kropp:0.98,svav:0.66,studs:0.35},
+  {id:'snobben',namn:'Snobben',farg:'#c9a91f',fart:.985,drag:1.1,sving:1.05,vikt:.85,kropp:0.92,svav:0.52,studs:.3},
+  {id:'andersson',namn:'Andersson',farg:'#5b6470',fart:1.02,drag:.92,sving:.97,vikt:1.15,kropp:0.88,svav:0.84,studs:.4},
+  {id:'ol',namn:'OL',farg:'#e58fb4',fart:.99,drag:1.06,sving:1.04,vikt:.9,kropp:0.92,svav:0.56,studs:.3},
+  {id:'tim',namn:'Tim',farg:'#7a4a24',fart:1.005,drag:1,sving:1,vikt:1.02,kropp:1.02,svav:0.7,studs:0.4},
 ];
+/* Turboplattorna: tid = sekunder turbo. Tar man alla fyra i en blå kedja blir den sista extra lång. */
+const TURBO={gul:{tid:.95},rod:{tid:1.7},kedja:{tid:.6,alla:1.9},gras:{tid:1},ramp:{tid:.6}};
+/* Hinder: w och l = halva bredden och längden, broms = hur mycket fart som är kvar, borta = sekunder tills det står där igen. Fordon och tåg får man snurr av. */
+const HINDERTAL={kon:{w:.28,l:.28,broms:.86,borta:6},skylt:{w:.5,l:.3,broms:.8,borta:7},bom:{w:1.25,l:.35,broms:.45,borta:7},hobal:{w:.76,l:.76,broms:.55,borta:7},bil:{w:.95,l:2.15},traktor:{w:1.1,l:1.9},karra:{w:.95,l:2.1}};
+const TAGTAL={fart:32,mellan:760,langd:61,bredd:1.6,varna:4.5};   // meter mellan tågen, tågets längd, och hur många sekunder före som signalen börjar
 /* chans = hur troligt vapnet är för den som leder respektive ligger sist */
 const VAPEN={
   sack:{namn:'Sopsäck',ikon:'🗑️',chans:[5,.6],tips:'Släpps bakom dig'},
@@ -48,4 +61,4 @@ const SPECIAL={
   tim:{namn:'Isväggen',ikon:'🧊',ladda:21,tid:1.7,fart:1.27,langst:60,tips:'En vägg framför någon'},
 };
 const VAPENTAL={elvanse:1.7,burkFart:41,burkTid:4.5,getingFart:36,getingTid:9,murTid:9,murBredd:3.2,skoldTid:12,rulla:1.1};
-if(typeof module!=='undefined')module.exports={REGLER,KOR,FORARE,VAPEN,SPECIAL,VAPENTAL};
+if(typeof module!=='undefined')module.exports={REGLER,KOR,FORARE,VAPEN,SPECIAL,VAPENTAL,TURBO,HINDERTAL,TAGTAL};
